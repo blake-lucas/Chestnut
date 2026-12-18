@@ -598,6 +598,9 @@ impl Guest {
                     status_now = status.clone();
                     progress(InstallProgress::Installing { status, percent });
                 }
+                Ok(Err(e)) if !status_now.is_empty() => {
+                    return Err(Error(format!("Install failed during {status_now}. {}", e.0)));
+                }
                 Ok(Err(e)) => return Err(e),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
                 Err(mpsc::RecvTimeoutError::Disconnected) => {

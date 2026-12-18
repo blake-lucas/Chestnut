@@ -166,7 +166,7 @@ pub struct Lease {
 pub fn consume_cache(root: &Path) -> Result<Lease> {
     std::fs::create_dir_all(root)?;
     let file = File::options().read(true).write(true).create(true).truncate(false).open(root.join(".lease"))?;
-    file.lock_shared().map_err(|e| crate::internal!("firmware cache lease: {e}"))?;
+    crate::file_lock::lock(&file, true).map_err(|e| crate::internal!("firmware cache lease: {e}"))?;
     Ok(Lease { _file: file })
 }
 

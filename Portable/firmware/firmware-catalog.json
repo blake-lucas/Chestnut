@@ -11107,6 +11107,94 @@
   "estimates": {"prepared_bytes": 1905891738, "peak_bytes": 4604616680, "seconds": 90}
  },
  {
+  "id": "n42ap-10B350",
+  "board": "n42ap",
+  "product_type": "iPhone5,2",
+  "version": "6.1.4",
+  "build": "10B350",
+  "released": "2013-05-02",
+  "status": "experimental",
+  "media": [],
+  "source": {
+   "kind": "ipsw",
+   "url": "https://secure-appldnld.apple.com/iOS6.1/091-3423.20130502.Tr3Lz/iPhone5,2_6.1.4_10B350_Restore.ipsw",
+   "sha1": "5afaa5f085d19595d0884c2662a954d61b1a627e",
+   "bytes": 1037923480
+  },
+  "keys": {
+   "rootfs": {
+    "file": "048-2944-001.dmg",
+    "key": "26636364204d5705d7aace7293e740616323eae2fd6c2d5aa7915b2ce7b22fa4ad8f7669"
+   },
+   "RestoreRamDisk": {
+    "file": "048-2930-001.dmg",
+    "key": "a31d81fdcdb6645edea8b5152702bdf92b5df273a1b377e62c9b3273f43d8cb9",
+    "iv": "10e7926c1cce7bbdfb0ec956ef4c1768"
+   },
+   "UpdateRamDisk": {
+    "file": "048-2891-001.dmg",
+    "key": "49975f9f8c82b4ee5ff617da125d92701b8515930f72763cfe679c0c6f4a2c55",
+    "iv": "d07c550c0820305d96ca91403763de98"
+   },
+   "DeviceTree": {
+    "file": "DeviceTree.n42ap.img3",
+    "key": "6ed29ef3f496b4d766cc73d2c4ab8deb37af0aec2b6bee9ec9d41edf4dcdad57",
+    "iv": "1adb3f1311009f60038141037721516f"
+   },
+   "kernelcache": {
+    "file": "kernelcache.release.n42",
+    "key": "05727b3d40dc0fc6e309e67f737e26031591a9e54adf62b1d74a4a75eaccf9fb",
+    "iv": "360be822488daef816a2e78ad9119c9f"
+   },
+   "iBoot": {
+    "file": "iBoot.n42ap.RELEASE.img3",
+    "key": "f0943a042103e899250e62043ce8a7d24a446eac77366fcdc12cd21a28828af9",
+    "iv": "c13c3705190682c2d4253ecea7910c56"
+   },
+   "LLB": {
+    "file": "LLB.n42ap.RELEASE.img3",
+    "key": "564fdd1dee6836a713dd2fa4756ad6424ac3f07dbe35137a28a7bb2bba882efb",
+    "iv": "cba8d5fa42c6d93eb8b637aec4aceeb2"
+   },
+   "iBSS": {
+    "file": "iBSS.n42ap.RELEASE.dfu",
+    "key": "a7863aee09a20bbfd2829afd2d2967271e4b28db73a8da68e7ed396cd37624a4",
+    "iv": "b213c5e7ea60235bf85cc555d3ca9b9c"
+   },
+   "iBEC": {
+    "file": "iBEC.n42ap.RELEASE.dfu",
+    "key": "92291a2c5623b0b3656fec02375e73cb607b28ab508fc18417b7b66e73fff137",
+    "iv": "3bc6c9a06b39dd9c84a571a4eddf2594"
+   },
+   "AppleLogo": {
+    "file": "applelogo@2x.s5l8950x.img3",
+    "key": "db6eed02d1c5f5be50692e8fd5905b12f435dbe2a349d2afa7548e3667ec6e7b",
+    "iv": "e3bc620448124e5853d679496b7fa43d"
+   }
+  },
+  "recipe": {
+   "name": "n42",
+   "version": 1,
+   "storage": "16g",
+   "system_mib": 3072,
+   "data_size": "partition",
+   "boot": "kboot",
+   "options": {
+    "ca_ogl": true,
+    "appsync": true
+   }
+  },
+  "emulator": {
+   "min_protocol": 1
+  },
+  "estimates": {
+   "prepared_bytes": 3390537728,
+   "peak_bytes": 10039651982,
+   "seconds": 180
+  },
+  "status_note": "Experimental. Native boot, touch, shared OpenGLES/CoreAnimation, IPA installation and network setup verified. Prepare with guest tools serial 59; existing prepared bases do not receive its baked GL components automatically. App compatibility and other platforms untested."
+ },
+ {
   "id": "n42ap-14G61",
   "board": "n42ap",
   "product_type": "iPhone5,2",

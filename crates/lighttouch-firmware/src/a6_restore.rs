@@ -316,12 +316,21 @@ pub struct BundleInputs<'a> {
     pub identity: &'a UnitIdentity,
 }
 
-/// Write the restore ramdisk and kboot-restore; returns the restore assets (if any).
-pub fn write_bundle(i: &BundleInputs<'_>, now: i64, log: &dyn Fn(&str)) -> Result<Staged> {
+/// Write the restore bundle; `selected` chooses the erase ramdisk when the IPSW also has an update image.
+pub fn write_bundle(
+    i: &BundleInputs<'_>,
+    now: i64,
+    log: &dyn Fn(&str),
+    profile: crate::a6_profile::Profile,
+    selected: Option<&Path>,
+) -> Result<Staged> {
     let dec = i.decrypted;
     let mut candidates = Vec::new();
     for entry in std::fs::read_dir(dec)? {
         let path = entry?.path();
+        if selected.is_some_and(|p| p != path) {
+            continue;
+        }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         if !name.ends_with("-ramdisk.dmg") {
             continue;
@@ -393,15 +402,19 @@ pub fn write_bundle(i: &BundleInputs<'_>, now: i64, log: &dyn Fn(&str)) -> Resul
     {
         const JOB: &str = "System/Library/LaunchDaemons/com.apple.restored_external.plist";
         const START_DELAY: u64 = 120;
-        let record = source.record(JOB)?;
-        let mut job = plist::Value::from_reader(Cursor::new(source.contents(&record)?))
-            .map_err(|e| invalid(&format!("restore job: {e}")))?;
-        let dict = job.as_dictionary_mut().ok_or_else(|| invalid("restore job is not a dictionary"))?;
-        dict.remove("RunAtLoad");
-        dict.insert("StartInterval".to_string(), plist::Value::from(START_DELAY));
-        let mut bytes = Vec::new();
-        job.to_writer_binary(&mut bytes).map_err(|e| invalid(&format!("restore job: {e}")))?;
-        w.write(JOB, bytes, Some(0o644))?;
+        if let Ok(record) = source.record(JOB) {
+            let mut job = plist::Value::from_reader(Cursor::new(source.contents(&record)?))
+                .map_err(|e| invalid(&format!("restore job: {e}")))?;
+            let dict = job.as_dictionary_mut().ok_or_else(|| invalid("restore job is not a dictionary"))?;
+            dict.remove("RunAtLoad");
+            dict.insert("StartInterval".to_string(), plist::Value::from(START_DELAY));
+            let mut bytes = Vec::new();
+            job.to_writer_binary(&mut bytes).map_err(|e| invalid(&format!("restore job: {e}")))?;
+            w.write(JOB, bytes, Some(0o644))?;
+        } else if profile != crate::a6_profile::Profile::Ios6 {
+            return Err(invalid("expected the native restored_external launchd job"));
+        }
+        // 10B350's stock rc.boot already invokes restored_external; preserve that entry and start timing.
     }
     for paths in owners.values_mut() {
         paths.retain(|p| p != "usr/local/bin/restored_external");
@@ -431,7 +444,11 @@ pub fn write_bundle(i: &BundleInputs<'_>, now: i64, log: &dyn Fn(&str)) -> Resul
     }
 
     let original_kernel = std::fs::read(dec.join("kernelcache.mach"))?;
-    let assets = a6_assets::prepare(&original_kernel, i.guest_assets_system, Some(&rd))?;
+    let assets = if profile == crate::a6_profile::Profile::Ios6 {
+        a6_assets::Prepared { kernel: original_kernel, assets: Vec::new() }
+    } else {
+        a6_assets::prepare(&original_kernel, i.guest_assets_system, Some(&rd))?
+    };
     let mut restore_kernel = assets.kernel.clone();
     if i.factory_format {
         let version = plist::Value::from_reader(Cursor::new(
@@ -443,11 +460,8 @@ pub fn write_bundle(i: &BundleInputs<'_>, now: i64, log: &dyn Fn(&str)) -> Resul
         .ok_or_else(|| crate::unsupported!("Native restore build identity missing"))?;
         restore_kernel = restore_kernel_patch(&restore_kernel, &version)?;
     }
-    let args = format!(
-        "{} -v{}",
-        crate::n42_recipe::A6_BOOT_ARGS,
-        if i.factory_format { " nand-enable-reformat=1" } else { "" }
-    );
+    let args =
+        format!("{} -v{}", profile.restore_args(), if i.factory_format { " nand-enable-reformat=1" } else { "" });
     let kboot_restore = i.work.join(KBOOT_RESTORE);
     kboot::write_rooted(dec, &kboot_restore, i.identity, &args, Some(&rd), Some(&restore_kernel), None)?;
     log(&format!("restore bundle: {} and {}", rd.display(), kboot_restore.display()));

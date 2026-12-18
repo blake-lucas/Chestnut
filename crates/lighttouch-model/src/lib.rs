@@ -1170,7 +1170,8 @@ pub fn network_args(
         config,
         directory: dirs.network().join(record),
         guest_tools: resources.guest_tools(),
-        helpers_on_system: info.is_some_and(|r| r.board == "n42ap"),
+        // Only the iOS 10 profile installs network tools in System; iOS 6 uses the regular upload route.
+        helpers_on_system: info.is_some_and(|r| r.board == "n42ap" && r.build == "14G61"),
     }
 }
 
@@ -1182,7 +1183,8 @@ pub fn usb_args(dirs: &DataDirs, resources: &Resources, record: &str) -> Option<
         daemon,
         pairing: dirs.pairing(record),
         log: dirs.logs().join(format!("usbmuxd-{}.log", &record[..8.min(record.len())])),
-        app_pairs: info.as_ref().is_some_and(|r| r.board == "n42ap"),
+        // iOS 6 still pairs through usbmuxd; the iOS 10 notification workaround is build-specific.
+        app_pairs: info.as_ref().is_some_and(|r| r.board == "n42ap" && r.build == "14G61"),
         pairing_seed: info.as_ref().map(|r| r.base_path.join("pairing")).filter(|p| p.is_dir()),
     })
 }

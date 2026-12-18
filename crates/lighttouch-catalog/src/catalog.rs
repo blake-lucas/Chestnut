@@ -165,6 +165,9 @@ impl Firmware {
     /// whose experimental status means something more specific.
     pub fn support_detail(&self) -> &'static str {
         match self.support() {
+            Support::Experimental if self.id == "n42ap-10B350" => {
+                "Starts with software rendering. Graphics acceleration, apps and audio haven't been checked yet."
+            }
             // The iPhone 5 runs everything it was tried with, at a fraction of the other boards' speed.
             Support::Experimental if self.board == "n42ap" => {
                 "Works on Chestnut, but runs much slower than the other devices for now."
@@ -419,6 +422,8 @@ mod tests {
         assert!(reason("n72ap-8C148").unwrap().contains("iPod touch 2G"));
         assert_eq!(reason("n81ap-10B500"), None);
         assert_eq!(reason("n90ap-11D257"), None);
+        assert_eq!(reason("n42ap-10B350"), None);
+        assert_eq!(reason("n42ap-14G61"), None);
     }
 
     #[test]
@@ -445,6 +450,10 @@ mod tests {
         assert_eq!(at("iPhone2,1"), at("iPhone1,1") + 1);
         assert_eq!(at("iPhone5,2"), at("iPhone3,1") + 1);
         assert_eq!(catalog.find("n42ap-14G61").unwrap().support(), Support::Experimental);
+        let ios6 = catalog.find("n42ap-10B350").unwrap();
+        assert_eq!(ios6.support(), Support::Experimental);
+        assert_eq!(ios6.device_name(), "iPhone 5");
+        assert!(ios6.support_detail().contains("software rendering"));
     }
 
     #[test]

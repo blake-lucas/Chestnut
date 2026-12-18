@@ -1831,7 +1831,7 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                 static const std::set<std::string> safe_options = {"wifi-mac",  "bt-mac", "ecid", "aes-uid",
                                                                    "rtc-epoch", "imei",   "imsi", "iccid"};
                 // The iPhone 5's: its PPN store, its cameras and a boot without the verbose handoff (N42Board).
-                static const std::set<std::string> a6_options = {"ppn",  "camera", "quiet-boot",
+                static const std::set<std::string> a6_options = {"ppn",  "camera", "quiet-boot", "skg-probe",
                                                                  "imei", "imsi",   "iccid"};
                 lt::require(a6 ? a6_options.count(v.first) : safe_options.count(v.first),
                             "unsupported prepared machine property: " + v.first, LT_UNSUPPORTED);

@@ -699,3 +699,18 @@ the corner (`71624bd7`); `fcbench.py` with `FC_FRAMES=chart.png` gives the same 
 from a measurement run.
 
 Games are the main gap; see [TODO.md](TODO.md).
+
+## iPhone 5 iOS 6 rendering investigation
+
+Linux host-side pixel sampling during a fixed Settings scroll (75–93 seconds), not an fps or phone benchmark. A frame is flagged when more than 5% of the fixed list region is nearly black; this is a task-specific defect proxy, not a general image-correctness test.
+
+| Experiment | Result | Decision |
+| --- | --- | --- |
+| Existing early display IRQ vs `LT_VBL_IRQ_FIRST=off` | 63/117 vs 64/118 sampled frames flagged; worst region 100% vs 97.57% black | IRQ ordering alone rejected. |
+| Synchronous submit capture through a main-loop BH | Guest hit the display MemoryRegion reentrancy guard; shutdown unconfirmed | Rejected; no image-quality claim. |
+| Copy H5P software UI0 pixels at the completed FIFO transaction, compose the immutable copy at VBL | 0/83 and 0/77 sampled frames flagged in two Linux candidate runs; 0/90 after removing the switch, all with normal shutdown | Removed the experimental switch. This version missed direct writes without a swap. |
+| Compose H5P UI0 at FIFO completion and allow immediate live reads after 15 quiet VBLs | 155/206 flagged on cold boot, 40/113 after restoring Settings (10–28 seconds) | Rejected. Live reads caught partial repaints. |
+| Keep the completed panel and confirm a changed direct write on the next quiet scan | 0/87 flagged on cold boot, 0/61 after restoring the same state (10–28 seconds). Worst black fractions were 2.94% and 2.57%. | Superseded: continuous direct writes could wait indefinitely. |
+| Publish an immediate live read after the first changed direct sample | 6/100 flagged, including repeated partial list redraws | Rejected. |
+| Hold changed direct reads until one repeats, with a 15-scan bound | 0/85 flagged on cold boot, 0/60 after restoring Settings; direct-write slices cover continuous changes, A→B→A and UI0 transitions | Superseded by the shared GL pipeline; implementation removed. |
+| Shared `gles-public` OpenGLES and host CoreAnimation | `backboardd` composited through the host; the GL fixture's scene/animation and Settings rendered with and without software scanout, with clean shutdown | Shared pipeline adopted; software scanout removed. Serial 59 texture-name prefault and pixel readback passed. |

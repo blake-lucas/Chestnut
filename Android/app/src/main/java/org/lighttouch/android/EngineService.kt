@@ -66,8 +66,8 @@ class EngineService : Service() {
             SystemClock::elapsedRealtime, Thread::sleep)
     }
     @Volatile private var networkSetupError = false
-    /** This session's board: the iPhone 5 (n42ap) runs the network helpers its preparation put on its system volume. */
-    @Volatile private var deviceBoard = ""
+    /** Only the iOS 10 profile installs network helpers in System and needs app-managed USB pairing. */
+    @Volatile private var systemNetworkHelpers = false
     private val networkThread = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "network-setup") }
     private val cpuSampler by lazy { WorkerCpuSampler() }
     private val profileTail = ProfileTail()
@@ -271,10 +271,10 @@ class EngineService : Service() {
             sessionRecord = recordId
             val row = Native.records(libraryRoot).firstOrNull { it[0] == recordId }
             deviceName = row?.getOrNull(1) ?: ""
-            deviceBoard = row?.getOrNull(2) ?: ""
+            systemNetworkHelpers = row?.getOrNull(2) == "n42ap" && row?.getOrNull(3) == "14G61"
             foreground()
             // Before the engine starts: its USB controller dials the bridge when the guest brings the port up.
-            usbError = usbThread.submit<String?> { usb.start(recordId, appPairs = row?.getOrNull(2) == "n42ap",
+            usbError = usbThread.submit<String?> { usb.start(recordId, appPairs = systemNetworkHelpers,
                 pairingSeed = File(libraryRoot, "records/$recordId/base/pairing").takeIf { it.isDirectory }) }.get() ?: ""
             // The Settings switch (AppSettings.fewerAppPauses): the code-cache flushes as an app opens and once it
             // settles are worth ~5% in games (docs/PERFORMANCE.md) but each costs a pause. debug-env below still
@@ -544,7 +544,7 @@ class EngineService : Service() {
             // are atomic in the guest and never replayed after a lost completion.
             // The iPhone 5 (iOS 10) runs no armv6 code and its agent executes nothing
             // from /tmp: the core runs the armv7 copies its preparation baked in.
-            val uploads = deviceBoard != "n42ap"
+            val uploads = !systemNetworkHelpers
             if (uploads) networkSetup = "Preparing guest network tools…"
             for ((name, kind) in if (uploads) listOf("ittrust" to 9, "itproxy" to 10) else emptyList()) {
                 assets.open("guest-tools/$name").use { stream ->

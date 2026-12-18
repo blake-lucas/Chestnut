@@ -9,7 +9,8 @@ inline std::string network_tool_chunk(const std::string &input, bool trust, std:
     require(first > 0 && first < 8 && second == first + 2, "Invalid network tool chunk");
     auto offset_text = input.substr(0, first);
     require(offset_text.find_first_not_of("0123456789") == std::string::npos &&
-                (input[first + 1] == '0' || input[first + 1] == '1'), "Invalid network tool chunk");
+                (input[first + 1] == '0' || input[first + 1] == '1'),
+            "Invalid network tool chunk");
     auto offset = std::stoul(offset_text);
     body = base64_decode(input.substr(second + 1));
     require(!body.empty() && body.size() <= 2048 && offset + body.size() <= 1024 * 1024,
@@ -18,10 +19,10 @@ inline std::string network_tool_chunk(const std::string &input, bool trust, std:
 }
 
 // The helper a network setup step runs. Other guests run the bundled helpers uploaded to /tmp (network_tool_chunk).
-// The iPhone 5 (iOS 10) runs no armv6 code and lets the agent execute only what is on its read-only system volume, so
-// its preparation puts armv7 copies in /usr/local/bin and says so in the lock; one prepared before that has neither.
+// The iPhone 5 on iOS 10 runs no armv6 code and lets the agent execute only what is on its read-only system volume, so
+// its preparation puts armv7 copies in /usr/local/bin and says so in the lock; iOS 6 uses the shared /tmp route.
 inline const char *network_helper(const Json &lock, bool trust) {
-    if (lock.at("board").string() != "n42ap")
+    if (lock.at("board").string() != "n42ap" || lock.at("build").string() != "14G61")
         return trust ? "/tmp/lighttouch-ittrust" : "/tmp/lighttouch-itproxy";
     const Json *derived = lock.find("derived");
     const Json *tools = derived ? derived->find("network_tools") : nullptr;

@@ -22,7 +22,22 @@ pub enum InstallStatus {
 
 fn failure(reply: &Dictionary) -> Option<Error> {
     let error = string(reply, "Error")?;
-    let description = string(reply, "ErrorDescription").filter(|d| !d.is_empty()).unwrap_or(error);
+    let detail = string(reply, "ErrorDescription").filter(|d| !d.trim().is_empty() && d != &error);
+    if error == "ApplicationVerificationFailed" && !detail.as_deref().is_some_and(ios10_refusal) {
+        let code = reply.get("ErrorDetail").and_then(Value::as_signed_integer);
+        // Older devices report the same 32-bit result as either a signed or unsigned integer.
+        let reason = match (code, detail.as_deref()) {
+            (Some(n), _) if (i32::MIN as i64..=u32::MAX as i64).contains(&n) => {
+                format!("{error}, 0x{:08x}", n as u32)
+            }
+            (Some(n), _) => format!("{error}, {n}"),
+            (None, Some(message)) => return Some(Error(message.into())),
+            (None, None) => error,
+        };
+        let message = detail.as_deref().unwrap_or("iOS could not verify this app.");
+        return Some(Error(format!("{message} ({reason})")));
+    }
+    let description = detail.unwrap_or(error);
     Some(Error(match ios10_refusal(&description) {
         true => format!(
             "{description}{} If this iPhone 5 was prepared with an older Chestnut, prepare it again: newer ones install \
@@ -195,6 +210,24 @@ pub fn uninstall(conn: &mut Conn, bundle_id: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verification_without_a_description_keeps_the_guest_error() {
+        let mut reply = Dictionary::new();
+        reply.insert("Error".into(), "ApplicationVerificationFailed".into());
+        reply.insert("ErrorDescription".into(), "".into());
+        let message = failure(&reply).unwrap().0;
+        assert!(message.contains("ApplicationVerificationFailed"));
+        assert!(!message.contains("prepare it again"));
+        reply.insert("ErrorDescription".into(), "Signature check failed.".into());
+        for code in [3892346881_i64, -402620415] {
+            reply.insert("ErrorDetail".into(), code.into());
+            assert_eq!(
+                failure(&reply).unwrap().0,
+                "Signature check failed. (ApplicationVerificationFailed, 0xe8008001)"
+            );
+        }
+    }
 
     #[test]
     fn ios10_refusals_say_an_older_iphone_5_needs_preparing_again() {

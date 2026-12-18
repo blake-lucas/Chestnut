@@ -27,8 +27,10 @@
 pub mod a6_assets;
 pub mod a6_firstboot;
 pub mod a6_graphics;
+pub mod a6_ios6;
 pub mod a6_pairing;
 pub mod a6_preparation;
+pub mod a6_profile;
 pub mod a6_restore;
 pub mod a6_storage;
 pub mod a6nand;
@@ -45,6 +47,7 @@ pub mod decrypt;
 pub mod devicetree;
 pub mod entry;
 pub mod error;
+mod file_lock;
 pub mod files;
 pub mod fitcheck;
 pub mod guest_archive;

@@ -86,7 +86,7 @@ pub fn resolve(
     let key = identity.digest();
     let result = parent.join(&key);
     let lock = File::options().create(true).truncate(false).read(true).write(true).open(parent.join(format!("{key}.lock")))?;
-    lock.lock()?;
+    crate::file_lock::lock(&lock, false)?;
     if let Ok(data) = fs::read(result.join("manifest.json")) {
         if let Ok(manifest) = serde_json::from_slice::<Manifest>(&data) {
             let intact = manifest.identity == *identity

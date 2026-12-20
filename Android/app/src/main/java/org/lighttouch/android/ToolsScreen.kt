@@ -118,7 +118,7 @@ internal class DeviceToolsModel(private val context: Context, private val socket
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val apps = GuestApps(context)
     private var record = ""
-    private var followedSocket: String? = null
+    private var followedSocket by mutableStateOf<String?>(null)
 
     // The page opens on the tab it was last left on (kept across app restarts).
     private val prefs = context.getSharedPreferences("tools", Context.MODE_PRIVATE)
@@ -250,18 +250,24 @@ internal class DeviceToolsModel(private val context: Context, private val socket
 
     private fun request(op: String, fill: JSONObject.() -> Unit = {}, done: (JSONObject) -> Unit) {
         val s = socket() ?: return
-        val helper = session ?: HelperProcess(context, listOf("serve", "--socket", s), { line ->
-            val id = line.optLong("id", -1)
-            if (id < 0) return@HelperProcess
-            line.optJSONArray("progress")?.let { p -> main.post { transfer = transfer?.let { it.first to (p.getLong(0) to p.getLong(1)) } }; return@HelperProcess }
-            val callback = synchronized(waiting) { waiting.remove(id) } ?: return@HelperProcess
-            main.post { callback(line) }
-        }, { error -> main.post {
-            session = null
-            val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
-            val failure = JSONObject().put("error", error ?: "The device's file service stopped.")
-            for (callback in pending) callback(failure)
-        } }).also { session = it }
+        val helper = session ?: run {
+            lateinit var created: HelperProcess
+            created = HelperProcess(context, listOf("serve", "--socket", s), { line ->
+                val id = line.optLong("id", -1)
+                if (id < 0) return@HelperProcess
+                line.optJSONArray("progress")?.let { p -> main.post { transfer = transfer?.let { it.first to (p.getLong(0) to p.getLong(1)) } }; return@HelperProcess }
+                val callback = synchronized(waiting) { waiting.remove(id) } ?: return@HelperProcess
+                main.post { callback(line) }
+            }, { error -> main.post {
+                if (session !== created) return@post
+                session = null
+                val pending = synchronized(waiting) { waiting.values.toList().also { waiting.clear() } }
+                val failure = JSONObject().put("error", error ?: "The device's file service stopped.")
+                for (callback in pending) callback(failure)
+            } })
+            session = created
+            created
+        }
         val id = nextId.incrementAndGet()
         synchronized(waiting) { waiting[id] = done }
         helper.send(JSONObject().put("id", id).put("op", op).put("location", location.kind).put("bundle_id", location.bundleId).apply(fill))
@@ -530,7 +536,7 @@ private fun ImportRow(item: ImportItem, queue: MediaQueue) {
 @Composable
 private fun FilesTab(model: DeviceToolsModel, store: StoreModel, actions: ToolsActions) {
     if (!model.running) { StoppedHint("Start the device to browse its files."); return }
-    LaunchedEffect(model.running) { if (model.entries == null) model.openLocation(model.location) }
+    LaunchedEffect(model.running) { if (model.entries == null) model.open(model.path) }
     val colors = MaterialTheme.colorScheme
     var newFolder by remember { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<String?>(null) }

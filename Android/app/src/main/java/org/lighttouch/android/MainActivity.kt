@@ -32,6 +32,16 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.Executors
 
+internal enum class FilesSaveReadiness { WAIT, RESUME, READY, UNAVAILABLE }
+
+internal fun filesSaveReadiness(status: String, socket: String, active: Boolean, resumed: Boolean, fresh: Boolean = true) = when {
+    !active || !resumed || !fresh -> FilesSaveReadiness.WAIT
+    status in listOf("stopping", "stopped", "failed") -> FilesSaveReadiness.UNAVAILABLE
+    status == "paused" -> FilesSaveReadiness.RESUME
+    status == "running" && socket.isNotEmpty() -> FilesSaveReadiness.READY
+    else -> FilesSaveReadiness.WAIT
+}
+
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private var engine by mutableStateOf<IEngine?>(null)
@@ -303,6 +313,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         override fun onServiceDisconnected(name: ComponentName) { workerExited() }
     }
     private var pollInFlight = false
+    private var enginePollGeneration = 0L
     // One thread for the status polls instead of a new one twice a second for as long as the app is open.
     private val pollThread = java.util.concurrent.Executors.newSingleThreadExecutor { task ->
         Thread(task, "worker-status").apply { isDaemon = true }
@@ -373,6 +384,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             networkChangeNotice = b.getString("networkChangeNotice") ?: ""
                             displayView?.keepScreenOn = status in listOf("starting", "running", "stopping")
                             if (status == "running") startSensors() else stopSensors()
+                            enginePollGeneration++
                         }
                         followRestore()
                         engineFailure?.let { workerExited(); if (!engineExpectedExit) error = "Guest worker unavailable: $it. Writable state retained; Start creates a fresh worker." }
@@ -703,6 +715,32 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private val savePicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         val names = pendingSave; pendingSave = emptyList()
         if (tree == null || names.isEmpty()) return@registerForActivityResult
+        saveFilesWhenReady(names, tree)
+    }
+    /** The system picker may pause the guest; returning from it precedes onPostResume's normal resume. */
+    private fun saveFilesWhenReady(names: List<String>, tree: Uri) {
+        var askedResume = false
+        val observedPoll = enginePollGeneration
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        lateinit var attempt: () -> Unit
+        attempt = {
+            val fresh = enginePollGeneration > observedPoll
+            when (val readiness = filesSaveReadiness(status, muxSocket, active, displayResumed, fresh)) {
+                FilesSaveReadiness.READY -> saveFilesToTree(names, tree)
+                FilesSaveReadiness.UNAVAILABLE -> error = "Couldn't save: the device isn't running."
+                FilesSaveReadiness.WAIT, FilesSaveReadiness.RESUME -> {
+                    if (readiness == FilesSaveReadiness.RESUME && !askedResume) {
+                        askedResume = true
+                        setPaused(false)
+                    }
+                    if (SystemClock.uptimeMillis() < deadline) handler.postDelayed(attempt, 100)
+                    else error = "Couldn't save: the device didn't become ready. Try again."
+                }
+            }
+        }
+        attempt()
+    }
+    private fun saveFilesToTree(names: List<String>, tree: Uri) {
         val folder = File(cacheDir, "tools-save").apply { deleteRecursively(); mkdirs() }
         tools.download(names, folder) { written ->
             Thread({
